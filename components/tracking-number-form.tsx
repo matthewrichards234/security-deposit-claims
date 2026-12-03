@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { trackingNumberError } from "@/utils/tracking-number";
 
 export function TrackingNumberForm() {
   const [trackingNumber, setTrackingNumber] = useState("");
@@ -51,21 +52,4 @@ export function TrackingNumberForm() {
       </Button>
     </form>
   );
-}
-
-export function trackingNumberError(value: string): string | null {
-  const trimmed = value.trim();
-  if (trimmed === "") {
-    return null;
-  }
-
-  if (!/^\d+$/.test(trimmed)) {
-    return "Enter a whole number of 1 or greater.";
-  }
-
-  if (BigInt(trimmed) < BigInt(1)) {
-    return "Enter a whole number of 1 or greater.";
-  }
-
-  return null;
 }
