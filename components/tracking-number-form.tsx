@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export function TrackingNumberForm() {
@@ -45,6 +46,9 @@ export function TrackingNumberForm() {
           {error}
         </p>
       ) : null}
+      <Button type="submit" className="mt-2 w-fit">
+        Submit
+      </Button>
     </form>
   );
 }
@@ -59,7 +63,7 @@ export function trackingNumberError(value: string): string | null {
     return "Enter a whole number of 1 or greater.";
   }
 
-  if (BigInt(trimmed) < 1n) {
+  if (BigInt(trimmed) < BigInt(1)) {
     return "Enter a whole number of 1 or greater.";
   }
 
