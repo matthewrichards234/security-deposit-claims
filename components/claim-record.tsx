@@ -1,7 +1,21 @@
 import { formatClaimValue } from "@/utils/format-claim-value";
 import type { ClaimRecordData } from "@/utils/is-claim-record";
 
-export function ClaimRecord({ record }: { record: ClaimRecordData | null }) {
+export function ClaimRecord({
+  record,
+  missing = false,
+}: {
+  record: ClaimRecordData | null;
+  missing?: boolean;
+}) {
+  if (missing) {
+    return (
+      <p className="mt-8 border-t border-border pt-6 text-sm" role="status">
+        Record does not exist.
+      </p>
+    );
+  }
+
   if (!record || Object.keys(record).length === 0) {
     return null;
   }

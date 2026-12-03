@@ -1,0 +1,23 @@
+---
+description: Component helper functions each get their own file in utils
+alwaysApply: true
+---
+
+# Component helpers
+
+Any helper function written for a component goes in its own file under `utils/`. Do not define it inside the component file.
+
+```ts
+// utils/tracking-number.ts
+export function trackingNumberError(value: string): string | null {
+  // ...
+}
+```
+
+```tsx
+import { trackingNumberError } from "@/utils/tracking-number";
+```
+
+- One helper per file. Name the file after the function.
+- Keep the component file to rendering and state.
+- Generated UI components in `components/ui/` stay as they are.

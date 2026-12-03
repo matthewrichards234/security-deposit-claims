@@ -12,6 +12,7 @@ export function TrackingNumberForm() {
   const [trackingNumber, setTrackingNumber] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [claim, setClaim] = useState<ClaimRecordData | null>(null);
+  const [recordMissing, setRecordMissing] = useState(false);
   const isSubmittingRef = useRef(false);
   const error = trackingNumberError(trackingNumber);
   const canSubmit = trackingNumber.trim() !== "" && error === null;
@@ -41,8 +42,12 @@ export function TrackingNumberForm() {
             const result: unknown = await response.json();
             console.log(result);
 
-            if (response.ok && isClaimRecord(result)) {
+            if (response.status === 404) {
+              setClaim(null);
+              setRecordMissing(true);
+            } else if (response.ok && isClaimRecord(result)) {
               setClaim(result);
+              setRecordMissing(false);
             }
           } finally {
             isSubmittingRef.current = false;
@@ -87,7 +92,7 @@ export function TrackingNumberForm() {
           {isSubmitting ? "Submitting" : "Submit"}
         </Button>
       </form>
-      <ClaimRecord record={claim} />
+      <ClaimRecord record={claim} missing={recordMissing} />
     </>
   );
 }
