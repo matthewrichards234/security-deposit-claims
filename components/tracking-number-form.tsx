@@ -8,6 +8,7 @@ import { trackingNumberError } from "@/utils/tracking-number";
 export function TrackingNumberForm() {
   const [trackingNumber, setTrackingNumber] = useState("");
   const error = trackingNumberError(trackingNumber);
+  const canSubmit = trackingNumber.trim() !== "" && error === null;
   const inputId = useId();
   const hintId = useId();
   const errorId = useId();
@@ -16,8 +17,18 @@ export function TrackingNumberForm() {
     <form
       className="mt-6 flex flex-col gap-2"
       noValidate
-      onSubmit={(event) => {
+      onSubmit={async (event) => {
         event.preventDefault();
+
+        if (!canSubmit) {
+          return;
+        }
+
+        const response = await fetch(
+          `/api/tracking-number/${encodeURIComponent(trackingNumber.trim())}`,
+        );
+        const result = await response.json();
+        console.log(result);
       }}
     >
       <label htmlFor={inputId} className="text-sm font-medium">
@@ -47,7 +58,7 @@ export function TrackingNumberForm() {
           {error}
         </p>
       ) : null}
-      <Button type="submit" className="mt-2 w-fit">
+      <Button type="submit" className="mt-2 w-fit" disabled={!canSubmit}>
         Submit
       </Button>
     </form>
