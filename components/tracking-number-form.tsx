@@ -13,9 +13,15 @@ export function TrackingNumberForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [claim, setClaim] = useState<ClaimRecordData | null>(null);
   const [recordMissing, setRecordMissing] = useState(false);
+  const [isIngesting, setIsIngesting] = useState(false);
+  const [ingestNotice, setIngestNotice] = useState<
+    "saved" | "exists" | "failed" | null
+  >(null);
   const isSubmittingRef = useRef(false);
+  const isIngestingRef = useRef(false);
   const error = trackingNumberError(trackingNumber);
   const canSubmit = trackingNumber.trim() !== "" && error === null;
+  const canIngest = claim !== null && Object.keys(claim).length > 0;
   const inputId = useId();
   const hintId = useId();
   const errorId = useId();
@@ -28,12 +34,13 @@ export function TrackingNumberForm() {
         onSubmit={async (event) => {
           event.preventDefault();
 
-          if (!canSubmit || isSubmittingRef.current) {
+          if (!canSubmit || isSubmittingRef.current || isIngestingRef.current) {
             return;
           }
 
           isSubmittingRef.current = true;
           setIsSubmitting(true);
+          setIngestNotice(null);
 
           try {
             const response = await fetch(
@@ -82,15 +89,80 @@ export function TrackingNumberForm() {
             {error}
           </p>
         ) : null}
-        <Button
-          type="submit"
-          className="mt-2 w-fit"
-          disabled={!canSubmit || isSubmitting}
-          aria-busy={isSubmitting}
-        >
-          {isSubmitting ? <Loader2 className="animate-spin" /> : null}
-          {isSubmitting ? "Submitting" : "Submit"}
-        </Button>
+        <div className="mt-2 flex gap-2">
+          <Button
+            type="submit"
+            className="w-fit"
+            disabled={!canSubmit || isSubmitting || isIngesting}
+            aria-busy={isSubmitting}
+          >
+            {isSubmitting ? <Loader2 className="animate-spin" /> : null}
+            {isSubmitting ? "Finding" : "Find record"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-fit"
+            disabled={!canIngest || isIngesting || isSubmitting}
+            aria-busy={isIngesting}
+            onClick={async () => {
+              if (!claim || !canIngest || isIngestingRef.current) {
+                return;
+              }
+
+              isIngestingRef.current = true;
+              setIsIngesting(true);
+              setIngestNotice(null);
+
+              try {
+                const response = await fetch(
+                  `/api/tracking-number/${encodeURIComponent(String(claim["Tracking Number"]))}`,
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(claim),
+                  },
+                );
+
+                if (response.status === 409) {
+                  setIngestNotice("exists");
+                  return;
+                }
+
+                if (!response.ok) {
+                  setIngestNotice("failed");
+                  return;
+                }
+
+                setIngestNotice("saved");
+              } catch {
+                setIngestNotice("failed");
+              } finally {
+                isIngestingRef.current = false;
+                setIsIngesting(false);
+              }
+            }}
+          >
+            {isIngesting ? <Loader2 className="animate-spin" /> : null}
+            {isIngesting ? "Ingesting" : "Ingest data"}
+          </Button>
+        </div>
+        {ingestNotice ? (
+          <p
+            role={ingestNotice === "saved" ? "status" : "alert"}
+            className={
+              ingestNotice === "saved"
+                ? "text-sm"
+                : "text-sm text-destructive"
+            }
+          >
+            {ingestNotice === "saved"
+              ? "Record ingested."
+              : ingestNotice === "exists"
+                ? "Record already exists."
+                : "The ingest failed."}
+          </p>
+        ) : null}
       </form>
       <ClaimRecord record={claim} missing={recordMissing} />
     </>
