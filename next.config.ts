@@ -4,7 +4,9 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/tracking-number/[trackingNumber]": [
       "./node_modules/pdfjs-dist/**/*",
+      "./node_modules/.pnpm/pdfjs-dist@*/node_modules/pdfjs-dist/**/*",
       "./node_modules/@tesseract.js-data/eng/**/*",
+      "./node_modules/.pnpm/@tesseract.js-data+eng@*/node_modules/@tesseract.js-data/eng/**/*",
       "./node_modules/tesseract.js/**/*",
       "./node_modules/tesseract.js-core/**/*",
       "./node_modules/@napi-rs/canvas/**/*",
