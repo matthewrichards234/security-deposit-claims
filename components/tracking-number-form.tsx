@@ -14,9 +14,7 @@ export function TrackingNumberForm() {
   const [claim, setClaim] = useState<ClaimRecordData | null>(null);
   const [recordMissing, setRecordMissing] = useState(false);
   const [isIngesting, setIsIngesting] = useState(false);
-  const [ingestNotice, setIngestNotice] = useState<
-    "saved" | "exists" | "failed" | null
-  >(null);
+  const [ingestNotice, setIngestNotice] = useState<string | null>(null);
   const isSubmittingRef = useRef(false);
   const isIngestingRef = useRef(false);
   const error = trackingNumberError(trackingNumber);
@@ -117,26 +115,25 @@ export function TrackingNumberForm() {
               try {
                 const response = await fetch(
                   `/api/tracking-number/${encodeURIComponent(String(claim["Tracking Number"]))}`,
-                  {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(claim),
-                  },
+                  { method: "POST" },
                 );
+                const result: unknown = await response.json().catch(() => null);
+                const message =
+                  result &&
+                  typeof result === "object" &&
+                  "error" in result &&
+                  typeof result.error === "string"
+                    ? result.error
+                    : null;
 
-                if (response.status === 409) {
-                  setIngestNotice("exists");
+                if (response.ok) {
+                  setIngestNotice("Documents ingested.");
                   return;
                 }
 
-                if (!response.ok) {
-                  setIngestNotice("failed");
-                  return;
-                }
-
-                setIngestNotice("saved");
+                setIngestNotice(message ?? "The ingest failed.");
               } catch {
-                setIngestNotice("failed");
+                setIngestNotice("The ingest failed.");
               } finally {
                 isIngestingRef.current = false;
                 setIsIngesting(false);
@@ -149,18 +146,14 @@ export function TrackingNumberForm() {
         </div>
         {ingestNotice ? (
           <p
-            role={ingestNotice === "saved" ? "status" : "alert"}
+            role={ingestNotice === "Documents ingested." ? "status" : "alert"}
             className={
-              ingestNotice === "saved"
+              ingestNotice === "Documents ingested."
                 ? "text-sm"
                 : "text-sm text-destructive"
             }
           >
-            {ingestNotice === "saved"
-              ? "Record ingested."
-              : ingestNotice === "exists"
-                ? "Record already exists."
-                : "The ingest failed."}
+            {ingestNotice}
           </p>
         ) : null}
       </form>
