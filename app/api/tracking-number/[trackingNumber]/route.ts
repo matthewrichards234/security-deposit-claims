@@ -153,7 +153,7 @@ export async function POST(
 
         const storagePath = `${trackingNumber}/${file.id}.pdf`;
         const [charges] = await Promise.all([
-          readPdfCharges(bytes),
+          readPdfCharges(bytes, file.name),
           (async () => {
             const { error } = await supabase.storage.from(DOCUMENT_BUCKET).upload(storagePath, bytes, {
               contentType: "application/pdf",
@@ -176,6 +176,34 @@ export async function POST(
           charges,
         };
       });
+
+      if (rows.some((row) => !/notice/i.test(row.file_name) && row.charges.length > 0)) {
+        const noticeCents = rows.reduce((sum, row) => {
+          if (!/notice/i.test(row.file_name)) {
+            return sum;
+          }
+
+          return sum + row.charges.reduce((chargeSum, charge) => chargeSum + Math.round(Number(charge.amount) * 100), 0);
+        }, 0);
+        const otherCents = rows.reduce((sum, row) => {
+          if (/notice/i.test(row.file_name)) {
+            return sum;
+          }
+
+          return sum + row.charges.reduce((chargeSum, charge) => chargeSum + Math.round(Number(charge.amount) * 100), 0);
+        }, 0);
+        const keepNotice = noticeCents >= otherCents * 2;
+
+        for (const row of rows) {
+          if (keepNotice && !/notice/i.test(row.file_name)) {
+            row.charges = [];
+          }
+
+          if (!keepNotice && /notice/i.test(row.file_name)) {
+            row.charges = [];
+          }
+        }
+      }
 
       if (rows.every((row) => row.charges.length === 0)) {
         throw new Error("No charges were found in the documents.");

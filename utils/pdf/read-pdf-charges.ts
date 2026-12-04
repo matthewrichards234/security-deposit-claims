@@ -1,14 +1,40 @@
 import { extractPdfCharges, type PdfCharge } from "@/utils/pdf/extract-pdf-charges";
+import { extractSummaryCharges } from "@/utils/pdf/extract-summary-charges";
 import { readPdfText } from "@/utils/pdf/read-pdf-text";
 import { readScannedPdfCharges } from "@/utils/pdf/read-scanned-pdf-charges";
 
-export async function readPdfCharges(bytes: Uint8Array): Promise<PdfCharge[]> {
-  const text = await readPdfText(bytes);
-  const charges = extractPdfCharges(text);
+const SCAN_LIMIT = 2_000_000;
 
-  if (charges.length > 0 || text.length > 0) {
-    return charges;
+export async function readPdfCharges(bytes: Uint8Array, fileName = ""): Promise<PdfCharge[]> {
+  const name = fileName.toLowerCase();
+
+  if (/lease|agreement|addendum/.test(name)) {
+    return [];
   }
 
-  return readScannedPdfCharges(bytes);
+  const text = await readPdfText(bytes);
+
+  if (/\bledger\b/.test(name)) {
+    return [];
+  }
+
+  const dated = extractPdfCharges(text);
+
+  if (dated.length > 0) {
+    return dated;
+  }
+
+  const summary = extractSummaryCharges(text);
+
+  if (summary.length > 0) {
+    return summary;
+  }
+
+  const namedScan = /move|invoice|item|statement|calc/.test(name);
+
+  if (text.length === 0 && (bytes.byteLength < SCAN_LIMIT || namedScan)) {
+    return readScannedPdfCharges(bytes);
+  }
+
+  return [];
 }

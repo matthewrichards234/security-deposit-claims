@@ -88,6 +88,41 @@ async function renderAmountColumn(pdf: Awaited<ReturnType<typeof getDocument>["p
   return column.encode("png");
 }
 
+const COLUMN_AMOUNT = /^\$?\s*(\d{1,3}(?:,\d{3})*\.\d{2})\s*$/;
+
+function columnAmounts(text: string): PdfCharge[] {
+  const amounts = text
+    .split("\n")
+    .map((line) => COLUMN_AMOUNT.exec(line.trim())?.[1] ?? null)
+    .filter((amount): amount is string => amount !== null && amount !== "0.00");
+
+  if (amounts.length < 2) {
+    return [];
+  }
+
+  const cents = amounts.map((amount) => {
+    const [whole, fraction = "0"] = amount.replaceAll(",", "").split(".");
+    return Number(whole) * 100 + Number(fraction);
+  });
+  const total = cents.reduce((sum, amount) => sum + amount, 0);
+  const charges = amounts.flatMap((amount, index) => {
+    if (cents.length > 2 && cents[index] === total - cents[index]) {
+      return [];
+    }
+
+    return [
+      {
+        description: "Charge",
+        amount: amount.replaceAll(",", ""),
+        included: true as const,
+        category: "Charges",
+      },
+    ];
+  });
+
+  return charges.length >= 2 ? charges : [];
+}
+
 export async function readScannedPdfCharges(bytes: Uint8Array): Promise<PdfCharge[]> {
   const task = getDocument({
     data: new Uint8Array(bytes),
@@ -106,13 +141,16 @@ export async function readScannedPdfCharges(bytes: Uint8Array): Promise<PdfCharg
       columns.push(await renderAmountColumn(pdf, pageNumber));
     }
 
-    const pages = await Promise.all(
-      columns.map(async (column, index) =>
-        extractItemizationCharges(await ocrLanes[index % ocrLanes.length](column)),
-      ),
+    const texts = await Promise.all(
+      columns.map((column, index) => ocrLanes[index % ocrLanes.length](column)),
     );
+    const itemized = texts.flatMap((text) => extractItemizationCharges(text));
 
-    return pages.flat();
+    if (itemized.length > 0) {
+      return itemized;
+    }
+
+    return columnAmounts(texts.join("\n"));
   } finally {
     await task.destroy();
   }
