@@ -1,0 +1,92 @@
+import { benefitSteps } from "@/utils/benefit-steps";
+import { parseCurrencyCents } from "@/utils/parse-currency-cents";
+import { createClaimsClient } from "@/utils/supabase/claims";
+import { trackingNumberError } from "@/utils/tracking-number";
+
+const MAX_INT8 = BigInt("9223372036854775807");
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ trackingNumber: string }> },
+) {
+  const { trackingNumber } = await params;
+
+  if (trackingNumberError(trackingNumber) || BigInt(trackingNumber) > MAX_INT8) {
+    return Response.json(
+      { error: "Enter a whole number of 1 or greater." },
+      { status: 400 },
+    );
+  }
+
+  const supabase = createClaimsClient();
+
+  if (!supabase) {
+    return Response.json(
+      { error: "Claims lookup is not configured." },
+      { status: 500 },
+    );
+  }
+
+  const claim = await supabase
+    .from("security_deposit_claims")
+    .select("*")
+    .eq("Tracking Number", trackingNumber)
+    .maybeSingle();
+
+  if (claim.error) {
+    console.error(claim.error.message);
+    return Response.json({ error: "The claim lookup failed." }, { status: 500 });
+  }
+
+  if (!claim.data) {
+    return Response.json(
+      { error: "No claim was found for that tracking number." },
+      { status: 404 },
+    );
+  }
+
+  const document = await supabase
+    .from("ingested_documents")
+    .select("*", { count: "exact", head: true })
+    .eq("tracking_number", trackingNumber);
+
+  if (document.error) {
+    console.error(document.error.message);
+    return Response.json({ error: "The benefit steps could not be loaded." }, { status: 500 });
+  }
+
+  let chargeTotalCents: number | null = null;
+
+  if (document.count) {
+    const charges = await supabase
+      .from("ingested_document_charges")
+      .select("amount")
+      .eq("tracking_number", trackingNumber)
+      .eq("included", true);
+
+    if (charges.error) {
+      console.error(charges.error.message);
+      return Response.json({ error: "The benefit steps could not be loaded." }, { status: 500 });
+    }
+
+    chargeTotalCents = 0;
+
+    for (const charge of charges.data ?? []) {
+      const cents = parseCurrencyCents(charge.amount);
+
+      if (cents === null) {
+        return Response.json({ error: "The benefit steps could not be loaded." }, { status: 500 });
+      }
+
+      chargeTotalCents += cents;
+    }
+  }
+
+  return Response.json({
+    steps: benefitSteps({
+      chargeTotalCents,
+      maxBenefitCents: parseCurrencyCents(claim.data["Max Benefit"]),
+      approvedBenefitCents: parseCurrencyCents(claim.data["Approved Benefit Amount"]),
+    }),
+  });
+}

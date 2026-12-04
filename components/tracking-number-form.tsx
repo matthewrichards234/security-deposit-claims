@@ -3,8 +3,11 @@
 import { Loader2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { ClaimRecord } from "@/components/claim-record";
+import { BenefitSteps } from "@/components/benefit-steps";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { isBenefitSteps } from "@/utils/is-benefit-steps";
 import { isClaimRecord, type ClaimRecordData } from "@/utils/is-claim-record";
 import { trackingNumberError } from "@/utils/tracking-number";
 
@@ -15,6 +18,8 @@ export function TrackingNumberForm() {
   const [recordMissing, setRecordMissing] = useState(false);
   const [isIngesting, setIsIngesting] = useState(false);
   const [ingestNotice, setIngestNotice] = useState<string | null>(null);
+  const [showSteps, setShowSteps] = useState(true);
+  const [benefitSteps, setBenefitSteps] = useState<string[] | null>(null);
   const isSubmittingRef = useRef(false);
   const isIngestingRef = useRef(false);
   const error = trackingNumberError(trackingNumber);
@@ -23,6 +28,7 @@ export function TrackingNumberForm() {
   const inputId = useId();
   const hintId = useId();
   const errorId = useId();
+  const viewSwitchId = useId();
 
   return (
     <>
@@ -39,6 +45,8 @@ export function TrackingNumberForm() {
           isSubmittingRef.current = true;
           setIsSubmitting(true);
           setIngestNotice(null);
+          setShowSteps(true);
+          setBenefitSteps(null);
 
           try {
             const response = await fetch(
@@ -53,6 +61,15 @@ export function TrackingNumberForm() {
             } else if (response.ok && isClaimRecord(result)) {
               setClaim(result);
               setRecordMissing(false);
+              const stepsResponse = await fetch(
+                `/api/tracking-number/${encodeURIComponent(trackingNumber.trim())}/benefit-steps`,
+              );
+              const stepsResult: unknown = await stepsResponse.json().catch(() => null);
+              setBenefitSteps(
+                stepsResponse.ok && isBenefitSteps(stepsResult)
+                  ? stepsResult.steps
+                  : ["The benefit steps could not be loaded."],
+              );
             }
           } finally {
             isSubmittingRef.current = false;
@@ -126,6 +143,19 @@ export function TrackingNumberForm() {
                     ? result.error
                     : null;
 
+                if (response.ok || response.status === 409) {
+                  const stepsResponse = await fetch(
+                    `/api/tracking-number/${encodeURIComponent(String(claim["Tracking Number"]))}/benefit-steps`,
+                  );
+                  const stepsResult: unknown = await stepsResponse.json().catch(() => null);
+                  setShowSteps(true);
+                  setBenefitSteps(
+                    stepsResponse.ok && isBenefitSteps(stepsResult)
+                      ? stepsResult.steps
+                      : ["The benefit steps could not be loaded."],
+                  );
+                }
+
                 if (response.ok) {
                   setIngestNotice("Documents ingested.");
                   return;
@@ -157,7 +187,36 @@ export function TrackingNumberForm() {
           </p>
         ) : null}
       </form>
-      <ClaimRecord record={claim} missing={recordMissing} />
+      {claim ? (
+        <div className="mt-8">
+          <div className="flex items-center gap-3">
+            <span className={showSteps ? "text-sm font-medium" : "text-sm text-muted-foreground"}>
+              Steps
+            </span>
+            <Switch
+              id={viewSwitchId}
+              checked={!showSteps}
+              aria-label="Show claim"
+              onCheckedChange={(checked) => {
+                setShowSteps(!checked);
+              }}
+            />
+            <label
+              htmlFor={viewSwitchId}
+              className={showSteps ? "text-sm text-muted-foreground" : "text-sm font-medium"}
+            >
+              Claim
+            </label>
+          </div>
+          {showSteps ? (
+            <BenefitSteps steps={benefitSteps} />
+          ) : (
+            <ClaimRecord record={claim} />
+          )}
+        </div>
+      ) : (
+        <ClaimRecord record={claim} missing={recordMissing} />
+      )}
     </>
   );
 }

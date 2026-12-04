@@ -2,6 +2,8 @@ import { createDriveClient, driveDocumentsFolderId } from "@/utils/google/drive"
 import { downloadDriveFile } from "@/utils/google/download-drive-file";
 import { findTrackingNumberFolder } from "@/utils/google/find-tracking-number-folder";
 import { listFolderPdfs } from "@/utils/google/list-folder-pdfs";
+import { extractPdfCharges, type PdfCharge } from "@/utils/pdf/extract-pdf-charges";
+import { readPdfText } from "@/utils/pdf/read-pdf-text";
 import { createClaimsClient } from "@/utils/supabase/claims";
 import { trackingNumberError } from "@/utils/tracking-number";
 
@@ -33,7 +35,7 @@ export async function GET(
   }
 
   const { data, error } = await supabase
-    .from("security-deposit-claims")
+    .from("security_deposit_claims")
     .select("*")
     .eq("Tracking Number", trackingNumber)
     .maybeSingle();
@@ -78,7 +80,7 @@ export async function POST(
   }
 
   const claim = await supabase
-    .from("security-deposit-claims")
+    .from("security_deposit_claims")
     .select("*", { count: "exact", head: true })
     .eq("Tracking Number", trackingNumber);
 
@@ -140,7 +142,9 @@ export async function POST(
       drive_file_id: string;
       file_name: string;
       storage_path: string;
+      charges: PdfCharge[];
     }[] = [];
+    let documentInserted = false;
 
     try {
       for (const file of pdfs) {
@@ -154,6 +158,7 @@ export async function POST(
           throw new Error("Drive returned a document that could not be read.");
         }
 
+        const charges = extractPdfCharges(await readPdfText(bytes));
         const storagePath = `${trackingNumber}/${file.id}.pdf`;
         const { error } = await supabase.storage.from(DOCUMENT_BUCKET).upload(storagePath, bytes, {
           contentType: "application/pdf",
@@ -170,7 +175,12 @@ export async function POST(
           drive_file_id: file.id,
           file_name: file.name,
           storage_path: storagePath,
+          charges,
         });
+      }
+
+      if (rows.every((row) => row.charges.length === 0)) {
+        throw new Error("No charges were found in the documents.");
       }
 
       const { error: documentError } = await supabase
@@ -186,18 +196,62 @@ export async function POST(
         throw new Error(documentError.message);
       }
 
-      const { error: fileError } = await supabase.from("ingested_document_files").insert(rows);
+      documentInserted = true;
+
+      const fileRows = rows.map(({ charges: _charges, ...file }) => file);
+      const { data: insertedFiles, error: fileError } = await supabase
+        .from("ingested_document_files")
+        .insert(fileRows)
+        .select("id, drive_file_id");
 
       if (fileError) {
-        await supabase.from("ingested_documents").delete().eq("tracking_number", trackingNumber);
         throw new Error(fileError.message);
       }
+
+      const fileIds = new Map((insertedFiles ?? []).map((file) => [file.drive_file_id, file.id]));
+      const chargeRows = rows.flatMap((row) => {
+        const fileId = fileIds.get(row.drive_file_id);
+
+        if (!fileId) {
+          throw new Error("A stored PDF could not be matched to its charges.");
+        }
+
+        return row.charges.map((charge) => ({
+          tracking_number: trackingNumber,
+          ingested_document_file_id: fileId,
+          description: charge.description,
+          amount: charge.amount,
+          included: charge.included,
+          category: charge.category,
+        }));
+      });
+      const { error: chargeError } = await supabase.from("ingested_document_charges").insert(chargeRows);
+
+      if (chargeError) {
+        throw new Error(chargeError.message);
+      }
+
+      return Response.json(
+        {
+          ok: true,
+          charges: rows.reduce((count, row) => count + row.charges.length, 0),
+        },
+        { status: 201 },
+      );
     } catch (error) {
+      if (documentInserted) {
+        await supabase.from("ingested_documents").delete().eq("tracking_number", trackingNumber);
+      }
+
       await removeUploadedDocuments(supabase, uploaded);
       const message = error instanceof Error ? error.message : "";
 
       if (message === "A document is too large to ingest.") {
         return Response.json({ error: message }, { status: 413 });
+      }
+
+      if (message === "No charges were found in the documents.") {
+        return Response.json({ error: message }, { status: 422 });
       }
 
       console.error(message || "The ingest failed.");
@@ -207,8 +261,6 @@ export async function POST(
     console.error(error instanceof Error ? error.message : "The ingest failed.");
     return Response.json({ error: "The ingest failed." }, { status: 500 });
   }
-
-  return Response.json({ ok: true }, { status: 201 });
 }
 
 async function removeUploadedDocuments(
