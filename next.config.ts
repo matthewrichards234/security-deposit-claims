@@ -1,6 +1,16 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: {
+    "/api/tracking-number/[trackingNumber]": [
+      "./node_modules/pdfjs-dist/**/*",
+      "./node_modules/@tesseract.js-data/eng/**/*",
+      "./node_modules/tesseract.js/**/*",
+      "./node_modules/tesseract.js-core/**/*",
+      "./node_modules/@napi-rs/canvas/**/*",
+      "./node_modules/@napi-rs/canvas-linux-x64-gnu/**/*",
+    ],
+  },
   serverExternalPackages: [
     "@napi-rs/canvas",
     "@tesseract.js-data/eng",

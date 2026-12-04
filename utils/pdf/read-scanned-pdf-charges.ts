@@ -1,8 +1,8 @@
 import { createCanvas, DOMMatrix, Path2D } from "@napi-rs/canvas";
 import { createWorker, type Worker } from "tesseract.js";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { extractItemizationCharges } from "@/utils/pdf/extract-itemization-charges";
 import type { PdfCharge } from "@/utils/pdf/extract-pdf-charges";
@@ -10,9 +10,18 @@ import type { PdfCharge } from "@/utils/pdf/extract-pdf-charges";
 const PAGE_SCALE = 2;
 const AMOUNT_COLUMN_START = 0.72;
 const OCR_LANES = 2;
-const require = createRequire(join(process.cwd(), "package.json"));
-const pdfjsRoot = dirname(require.resolve("pdfjs-dist/package.json"));
-const langPath = join(dirname(require.resolve("@tesseract.js-data/eng/package.json")), "4.0.0");
+
+function directoryOf(specifier: string) {
+  return dirname(fileURLToPath(import.meta.resolve(specifier)));
+}
+
+function pdfjsDirectory() {
+  try {
+    return directoryOf("pdfjs-dist/package.json");
+  } catch {
+    return dirname(dirname(directoryOf("pdfjs-dist/legacy/build/pdf.mjs")));
+  }
+}
 
 globalThis.DOMMatrix = DOMMatrix as typeof globalThis.DOMMatrix;
 
@@ -26,7 +35,7 @@ function createOcrLane() {
 
   function worker() {
     workerPromise ??= createWorker("eng", 1, {
-      langPath,
+      langPath: join(directoryOf("@tesseract.js-data/eng/package.json"), "4.0.0"),
       gzip: true,
       cachePath: join(tmpdir(), "security-deposit-claims-ocr"),
       errorHandler: () => undefined,
@@ -124,6 +133,7 @@ function columnAmounts(text: string): PdfCharge[] {
 }
 
 export async function readScannedPdfCharges(bytes: Uint8Array): Promise<PdfCharge[]> {
+  const pdfjsRoot = pdfjsDirectory();
   const task = getDocument({
     data: new Uint8Array(bytes),
     useSystemFonts: false,

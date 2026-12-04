@@ -1,7 +1,6 @@
 import { extractPdfCharges, type PdfCharge } from "@/utils/pdf/extract-pdf-charges";
 import { extractSummaryCharges } from "@/utils/pdf/extract-summary-charges";
 import { readPdfText } from "@/utils/pdf/read-pdf-text";
-import { readScannedPdfCharges } from "@/utils/pdf/read-scanned-pdf-charges";
 
 const SCAN_LIMIT = 2_000_000;
 
@@ -33,6 +32,7 @@ export async function readPdfCharges(bytes: Uint8Array, fileName = ""): Promise<
   const namedScan = /move|invoice|item|statement|calc/.test(name);
 
   if (text.length === 0 && (bytes.byteLength < SCAN_LIMIT || namedScan)) {
+    const { readScannedPdfCharges } = await import("@/utils/pdf/read-scanned-pdf-charges");
     return readScannedPdfCharges(bytes);
   }
 
