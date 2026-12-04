@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
       "./node_modules/tesseract.js-core/**/*",
       "./node_modules/@napi-rs/canvas/**/*",
       "./node_modules/@napi-rs/canvas-linux-x64-gnu/**/*",
+      "./node_modules/unpdf/dist/**/*",
+      "./node_modules/.pnpm/unpdf@*/node_modules/unpdf/dist/**/*",
     ],
   },
   serverExternalPackages: [
@@ -19,6 +21,7 @@ const nextConfig: NextConfig = {
     "pdfjs-dist",
     "tesseract.js",
     "tesseract.js-core",
+    "unpdf",
   ],
   experimental: {
     agentFeedback: true,
