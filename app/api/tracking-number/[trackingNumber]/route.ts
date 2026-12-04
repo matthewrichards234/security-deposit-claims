@@ -2,8 +2,8 @@ import { createDriveClient, driveDocumentsFolderId } from "@/utils/google/drive"
 import { downloadDriveFile } from "@/utils/google/download-drive-file";
 import { findTrackingNumberFolder } from "@/utils/google/find-tracking-number-folder";
 import { listFolderPdfs } from "@/utils/google/list-folder-pdfs";
-import { extractPdfCharges, type PdfCharge } from "@/utils/pdf/extract-pdf-charges";
-import { readPdfText } from "@/utils/pdf/read-pdf-text";
+import { mapWithConcurrency } from "@/utils/map-with-concurrency";
+import { readPdfCharges } from "@/utils/pdf/read-pdf-charges";
 import { createClaimsClient } from "@/utils/supabase/claims";
 import { trackingNumberError } from "@/utils/tracking-number";
 
@@ -137,17 +137,10 @@ export async function POST(
     }
 
     const uploaded: string[] = [];
-    const rows: {
-      tracking_number: string;
-      drive_file_id: string;
-      file_name: string;
-      storage_path: string;
-      charges: PdfCharge[];
-    }[] = [];
     let documentInserted = false;
 
     try {
-      for (const file of pdfs) {
+      const rows = await mapWithConcurrency(pdfs, 4, async (file) => {
         const bytes = await downloadDriveFile(drive, file.id);
 
         if (bytes.byteLength > MAX_PDF_BYTES) {
@@ -158,26 +151,31 @@ export async function POST(
           throw new Error("Drive returned a document that could not be read.");
         }
 
-        const charges = extractPdfCharges(await readPdfText(bytes));
         const storagePath = `${trackingNumber}/${file.id}.pdf`;
-        const { error } = await supabase.storage.from(DOCUMENT_BUCKET).upload(storagePath, bytes, {
-          contentType: "application/pdf",
-          upsert: false,
-        });
+        const [charges] = await Promise.all([
+          readPdfCharges(bytes),
+          (async () => {
+            const { error } = await supabase.storage.from(DOCUMENT_BUCKET).upload(storagePath, bytes, {
+              contentType: "application/pdf",
+              upsert: false,
+            });
 
-        if (error) {
-          throw new Error(error.message);
-        }
+            if (error) {
+              throw new Error(error.message);
+            }
 
-        uploaded.push(storagePath);
-        rows.push({
+            uploaded.push(storagePath);
+          })(),
+        ]);
+
+        return {
           tracking_number: trackingNumber,
           drive_file_id: file.id,
           file_name: file.name,
           storage_path: storagePath,
           charges,
-        });
-      }
+        };
+      });
 
       if (rows.every((row) => row.charges.length === 0)) {
         throw new Error("No charges were found in the documents.");

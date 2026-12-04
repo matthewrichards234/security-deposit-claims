@@ -58,27 +58,39 @@ export async function GET(
   let chargeTotalCents: number | null = null;
 
   if (document.count) {
-    const charges = await supabase
-      .from("ingested_document_charges")
-      .select("amount")
-      .eq("tracking_number", trackingNumber)
-      .eq("included", true);
-
-    if (charges.error) {
-      console.error(charges.error.message);
-      return Response.json({ error: "The benefit steps could not be loaded." }, { status: 500 });
-    }
-
     chargeTotalCents = 0;
+    let from = 0;
 
-    for (const charge of charges.data ?? []) {
-      const cents = parseCurrencyCents(charge.amount);
+    while (true) {
+      const charges = await supabase
+        .from("ingested_document_charges")
+        .select("amount")
+        .eq("tracking_number", trackingNumber)
+        .eq("included", true)
+        .range(from, from + 999);
 
-      if (cents === null) {
+      if (charges.error) {
+        console.error(charges.error.message);
         return Response.json({ error: "The benefit steps could not be loaded." }, { status: 500 });
       }
 
-      chargeTotalCents += cents;
+      const page = charges.data ?? [];
+
+      for (const charge of page) {
+        const cents = parseCurrencyCents(charge.amount);
+
+        if (cents === null) {
+          return Response.json({ error: "The benefit steps could not be loaded." }, { status: 500 });
+        }
+
+        chargeTotalCents += cents;
+      }
+
+      if (page.length < 1000) {
+        break;
+      }
+
+      from += 1000;
     }
   }
 

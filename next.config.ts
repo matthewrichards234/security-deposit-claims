@@ -1,7 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  serverExternalPackages: [
+    "@napi-rs/canvas",
+    "@tesseract.js-data/eng",
+    "pdfjs-dist",
+    "tesseract.js",
+    "tesseract.js-core",
+  ],
   experimental: {
     agentFeedback: true,
   },

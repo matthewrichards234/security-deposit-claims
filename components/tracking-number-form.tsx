@@ -20,6 +20,7 @@ export function TrackingNumberForm() {
   const [ingestNotice, setIngestNotice] = useState<string | null>(null);
   const [showSteps, setShowSteps] = useState(true);
   const [benefitSteps, setBenefitSteps] = useState<string[] | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
   const isSubmittingRef = useRef(false);
   const isIngestingRef = useRef(false);
   const error = trackingNumberError(trackingNumber);
@@ -45,6 +46,9 @@ export function TrackingNumberForm() {
           isSubmittingRef.current = true;
           setIsSubmitting(true);
           setIngestNotice(null);
+          setLookupError(null);
+          setClaim(null);
+          setRecordMissing(false);
           setShowSteps(true);
           setBenefitSteps(null);
 
@@ -53,7 +57,6 @@ export function TrackingNumberForm() {
               `/api/tracking-number/${encodeURIComponent(trackingNumber.trim())}`,
             );
             const result: unknown = await response.json();
-            console.log(result);
 
             if (response.status === 404) {
               setClaim(null);
@@ -70,7 +73,11 @@ export function TrackingNumberForm() {
                   ? stepsResult.steps
                   : ["The benefit steps could not be loaded."],
               );
+            } else {
+              setLookupError("The claim lookup failed.");
             }
+          } catch {
+            setLookupError("The claim lookup failed.");
           } finally {
             isSubmittingRef.current = false;
             setIsSubmitting(false);
@@ -102,6 +109,11 @@ export function TrackingNumberForm() {
         {error ? (
           <p id={errorId} role="alert" className="text-sm text-destructive">
             {error}
+          </p>
+        ) : null}
+        {lookupError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {lookupError}
           </p>
         ) : null}
         <div className="mt-2 flex gap-2">
