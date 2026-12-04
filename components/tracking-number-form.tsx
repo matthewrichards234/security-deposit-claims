@@ -7,7 +7,7 @@ import { BenefitSteps } from "@/components/benefit-steps";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { isBenefitSteps } from "@/utils/is-benefit-steps";
+import { isBenefitSteps, type BenefitCharge } from "@/utils/is-benefit-steps";
 import { isClaimRecord, type ClaimRecordData } from "@/utils/is-claim-record";
 import { trackingNumberError } from "@/utils/tracking-number";
 
@@ -20,6 +20,7 @@ export function TrackingNumberForm() {
   const [ingestNotice, setIngestNotice] = useState<string | null>(null);
   const [showSteps, setShowSteps] = useState(true);
   const [benefitSteps, setBenefitSteps] = useState<string[] | null>(null);
+  const [charges, setCharges] = useState<BenefitCharge[]>([]);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const isSubmittingRef = useRef(false);
   const isIngestingRef = useRef(false);
@@ -51,6 +52,7 @@ export function TrackingNumberForm() {
           setRecordMissing(false);
           setShowSteps(true);
           setBenefitSteps(null);
+          setCharges([]);
 
           try {
             const response = await fetch(
@@ -68,11 +70,13 @@ export function TrackingNumberForm() {
                 `/api/tracking-number/${encodeURIComponent(trackingNumber.trim())}/benefit-steps`,
               );
               const stepsResult: unknown = await stepsResponse.json().catch(() => null);
-              setBenefitSteps(
-                stepsResponse.ok && isBenefitSteps(stepsResult)
-                  ? stepsResult.steps
-                  : ["The benefit steps could not be loaded."],
-              );
+              if (stepsResponse.ok && isBenefitSteps(stepsResult)) {
+                setBenefitSteps(stepsResult.steps);
+                setCharges(stepsResult.charges);
+              } else {
+                setBenefitSteps(["The benefit steps could not be loaded."]);
+                setCharges([]);
+              }
             } else {
               setLookupError("The claim lookup failed.");
             }
@@ -161,11 +165,13 @@ export function TrackingNumberForm() {
                   );
                   const stepsResult: unknown = await stepsResponse.json().catch(() => null);
                   setShowSteps(true);
-                  setBenefitSteps(
-                    stepsResponse.ok && isBenefitSteps(stepsResult)
-                      ? stepsResult.steps
-                      : ["The benefit steps could not be loaded."],
-                  );
+                  if (stepsResponse.ok && isBenefitSteps(stepsResult)) {
+                    setBenefitSteps(stepsResult.steps);
+                    setCharges(stepsResult.charges);
+                  } else {
+                    setBenefitSteps(["The benefit steps could not be loaded."]);
+                    setCharges([]);
+                  }
                 }
 
                 if (response.ok) {
@@ -221,7 +227,7 @@ export function TrackingNumberForm() {
             </label>
           </div>
           {showSteps ? (
-            <BenefitSteps steps={benefitSteps} />
+            <BenefitSteps steps={benefitSteps} charges={charges} />
           ) : (
             <ClaimRecord record={claim} />
           )}

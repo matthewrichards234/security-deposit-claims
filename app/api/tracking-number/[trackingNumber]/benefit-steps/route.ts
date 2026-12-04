@@ -1,4 +1,6 @@
 import { benefitSteps } from "@/utils/benefit-steps";
+import { formatCents } from "@/utils/format-cents";
+import type { BenefitCharge } from "@/utils/is-benefit-steps";
 import { parseCurrencyCents } from "@/utils/parse-currency-cents";
 import { createClaimsClient } from "@/utils/supabase/claims";
 import { trackingNumberError } from "@/utils/tracking-number";
@@ -56,34 +58,40 @@ export async function GET(
   }
 
   let chargeTotalCents: number | null = null;
+  const charges: BenefitCharge[] = [];
 
   if (document.count) {
     chargeTotalCents = 0;
     let from = 0;
 
     while (true) {
-      const charges = await supabase
+      const pageResult = await supabase
         .from("ingested_document_charges")
-        .select("amount")
+        .select("description, amount")
         .eq("tracking_number", trackingNumber)
         .eq("included", true)
+        .order("id", { ascending: true })
         .range(from, from + 999);
 
-      if (charges.error) {
-        console.error(charges.error.message);
+      if (pageResult.error) {
+        console.error(pageResult.error.message);
         return Response.json({ error: "The benefit steps could not be loaded." }, { status: 500 });
       }
 
-      const page = charges.data ?? [];
+      const page = pageResult.data ?? [];
 
       for (const charge of page) {
         const cents = parseCurrencyCents(charge.amount);
 
-        if (cents === null) {
+        if (cents === null || typeof charge.description !== "string") {
           return Response.json({ error: "The benefit steps could not be loaded." }, { status: 500 });
         }
 
         chargeTotalCents += cents;
+        charges.push({
+          description: charge.description,
+          amount: formatCents(cents),
+        });
       }
 
       if (page.length < 1000) {
@@ -100,5 +108,6 @@ export async function GET(
       maxBenefitCents: parseCurrencyCents(claim.data["Max Benefit"]),
       approvedBenefitCents: parseCurrencyCents(claim.data["Approved Benefit Amount"]),
     }),
+    charges,
   });
 }
