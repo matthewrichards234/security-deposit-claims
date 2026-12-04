@@ -1,3 +1,4 @@
+import { dropDuplicateCharges } from "@/utils/drop-duplicate-charges";
 import { createDriveClient, driveDocumentsFolderId } from "@/utils/google/drive";
 import { downloadDriveFile } from "@/utils/google/download-drive-file";
 import { findTrackingNumberFolder } from "@/utils/google/find-tracking-number-folder";
@@ -176,6 +177,8 @@ export async function POST(
           charges,
         };
       });
+
+      dropDuplicateCharges(rows);
 
       if (rows.some((row) => !/notice/i.test(row.file_name) && row.charges.length > 0)) {
         const noticeCents = rows.reduce((sum, row) => {

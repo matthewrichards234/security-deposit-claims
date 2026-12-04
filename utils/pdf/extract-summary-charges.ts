@@ -22,13 +22,33 @@ function sumCents(charges: PdfCharge[]) {
   return charges.reduce((sum, item) => sum + toCents(item.amount), 0);
 }
 
-export function extractSummaryCharges(text: string): PdfCharge[] {
-  if (text.length < 1500 && /amount due|total/i.test(text)) {
-    const amounts = [...text.matchAll(/\$\s*(\d{1,3}(?:,\d{3})*\.\d{2})/g)];
+function chargeAmounts(text: string) {
+  const lines = text.split("\n").map((line) => line.trim());
+  const amounts: string[] = [];
 
-    if (amounts.length === 1) {
-      return [charge("Total amount due", amounts[0][1], "Amount due")];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const previous = lines.slice(0, index).findLast((item) => item.length > 0) ?? "";
+
+    if (/web pay|last payment/i.test(line) || /last payment/i.test(previous)) {
+      continue;
     }
+
+    for (const match of line.matchAll(/\$\s*(\d{1,3}(?:,\d{3})*\.\d{2})/g)) {
+      if (match[1] !== "0.00") {
+        amounts.push(match[1]);
+      }
+    }
+  }
+
+  return amounts;
+}
+
+export function extractSummaryCharges(text: string): PdfCharge[] {
+  const amounts = chargeAmounts(text);
+
+  if (text.length < 1500 && /amount due|total/i.test(text) && amounts.length === 1) {
+    return [charge("Total amount due", amounts[0], "Amount due")];
   }
 
   const lineItems: PdfCharge[] = [];
@@ -75,7 +95,9 @@ export function extractSummaryCharges(text: string): PdfCharge[] {
     const bareLine = bare.exec(line);
 
     if (bareLine) {
-      lineItems.push(charge("Charge", bareLine[1]));
+      if (bareLine[1] !== "0.00") {
+        lineItems.push(charge("Charge", bareLine[1]));
+      }
       continue;
     }
 
