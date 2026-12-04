@@ -30,7 +30,7 @@ export function extractPdfCharges(text: string) {
     }
 
     charges.push({
-      description: match[2].trim(),
+      description: `${match[1]} ${match[2].trim()}`,
       amount: match[3].replaceAll(",", ""),
       included: true,
       category,
